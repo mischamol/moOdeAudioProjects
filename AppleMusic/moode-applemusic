@@ -29,6 +29,12 @@ APPLEMUSIC_ENABLED=yes
 [ -r "$CONF" ] && . "$CONF"
 
 die() { echo "moode-applemusic: $*" >&2; exit 1; }
+
+# Chromium is "chromium" on Trixie and "chromium-browser" on Bookworm.
+chromium_bin() {
+    command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null \
+        || die "Chromium not found"
+}
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo)"
 
 display_user=$(systemctl show -p User --value localdisplay.service 2>/dev/null)
@@ -254,6 +260,8 @@ cmd_open() {
     [ "$debug" = yes ] && args+=(--remote-debugging-port=9222)
     # shellcheck disable=SC2206
     [ -n "$APPLEMUSIC_EXTRA_FLAGS" ] && args+=($APPLEMUSIC_EXTRA_FLAGS)
+    local chrome
+    chrome=$(chromium_bin) || exit 1
 
     systemd-run --quiet --collect --unit="$UNIT" \
         --uid="$display_user" --gid="$display_user" \
@@ -262,7 +270,7 @@ cmd_open() {
         --setenv=PULSE_SERVER=/nonexistent \
         -p KillMode=mixed -p TimeoutStopSec=8 \
         -p "ExecStopPost=+/usr/local/bin/moode-applemusic after-close" \
-        /usr/bin/chromium-browser "${args[@]}" \
+        "$chrome" "${args[@]}" \
         || die "failed to start Chromium"
     park_pointer
     if [ "$APPLEMUSIC_FREEZE_MOODE" = yes ]; then

@@ -16,7 +16,9 @@ for required in "$header" "$script_dir/moode-applemusic" "$script_dir/patch_head
     [ -f "$required" ] || { echo "Required file not found: $required" >&2; exit 1; }
 done
 command -v python3 >/dev/null 2>&1 || { echo "python3 is required" >&2; exit 1; }
-command -v chromium-browser >/dev/null 2>&1 || { echo "chromium-browser is required (moOde local display)" >&2; exit 1; }
+# Chromium is "chromium" on Trixie and "chromium-browser" on Bookworm.
+command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1 \
+    || { echo "Chromium is required (moOde local display)" >&2; exit 1; }
 
 mkdir -p "$state_dir"
 
