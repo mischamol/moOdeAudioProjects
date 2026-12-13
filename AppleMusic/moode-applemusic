@@ -116,7 +116,7 @@ moode_browser_pids() {
 freeze_moode() { moode_browser_pids | xargs -r kill -STOP 2>/dev/null || true; }
 thaw_moode()   { moode_browser_pids | xargs -r kill -CONT 2>/dev/null || true; }
 
-# The Apple Music volume slider sets CamillaDSP directly. After Apple Music
+# The Apple Music volume goes through moOde's volume (vol.sh). After Apple Music
 # closes, return CamillaDSP to moOde's own volume, as moOde does after AirPlay.
 restore_moode_volume() {
     local sync

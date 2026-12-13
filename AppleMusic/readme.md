@@ -235,19 +235,21 @@ With the [SiriRemote](../SiriRemote/readme.md) project installed:
 
 ## Volume
 
-When CamillaDSP is active in moOde, Apple Music's volume slider controls the
-**CamillaDSP main volume directly**, like the PassAirplayVolume project:
+When CamillaDSP is active in moOde, there is **one volume**: moOde's own.
+Apple Music's slider, the volume popup on the renderer screen, moOde's knob
+and the Siri Remote all set it, and each one steps on from what another set:
 
 - Chromium itself always plays at full level (bit-exact into CamillaDSP); the
-  slider position is sent to moOde's `/var/www/util/cdsp_volume_update.py`,
-  using the same curve and dynamic range as moOde (`/etc/mpd2cdspvolume.config`).
+  slider and the popup set moOde's volume with `/var/www/util/vol.sh`, the same
+  way moOde's knob and the remote do (MPD → `mpd2cdspvolume` → CamillaDSP,
+  with moOde's curve and dynamic range from `/etc/mpd2cdspvolume.config`).
 - The slider follows CamillaDSP: turning moOde's volume knob (or a remote)
   while Apple Music is open moves the slider. The current volume is read live
   from CamillaDSP's websocket (port 1234); CamillaDSP's state file is not kept
   up to date while audio is playing, so it is only a fallback.
-- moOde's own volume knob level is not changed by the slider. When Apple Music
-  closes, the launcher restores it (`vol.sh -restore` and a restart of
-  `mpd2cdspvolume`), as moOde does after AirPlay.
+- When Apple Music closes, the launcher runs `vol.sh -restore` and restarts
+  `mpd2cdspvolume`, as moOde does after AirPlay, so CamillaDSP is surely back
+  in step with moOde's volume.
 - Only volume changes made by touching the slider are sent. Apple Music
   restores its own saved volume on start-up; that value never reaches
   CamillaDSP. On start-up the slider is set to the current CamillaDSP level.

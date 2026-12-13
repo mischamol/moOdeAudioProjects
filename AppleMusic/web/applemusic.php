@@ -4,7 +4,7 @@
  * POST applemusic.php?cmd=open|close|toggle|hide|show   Apple Music on the local display
  * GET  applemusic.php?cmd=status              running|hidden|stopped
  * GET  applemusic.php?cmd=volume              CamillaDSP volume for the Apple Music slider
- * POST applemusic.php?cmd=volume&level=0..100 set CamillaDSP volume directly
+ * POST applemusic.php?cmd=volume&level=0..100 set moOde's volume (vol.sh)
  * GET  applemusic.php?cmd=state               now playing, stream bitrate and volume, for the moOde UI
  * GET  applemusic.php?cmd=settings            service on/off and sign-in state (Renderers page)
  * POST applemusic.php?cmd=enable|disable      turn the service on or off
@@ -35,7 +35,7 @@ function moode_cfg(array $params): array {
 
 const CDSP_STATEFILE = '/var/lib/cdsp/statefile.yml';
 const CDSP_VOLUME_CONFIG = '/etc/mpd2cdspvolume.config';
-const CDSP_VOLUME_UPDATE = '/var/www/util/cdsp_volume_update.py';
+const MOODE_VOL = '/var/www/util/vol.sh';
 
 // Same curve as moOde's cdsp_volume_update.py / mpd2cdspvolume: linear in dB
 // above 10 %, linear in amplitude below; dynamic range from its config.
@@ -120,7 +120,7 @@ function volume_state(): array {
     $c = moode_cfg(['camilladsp']);
     $cdsp = cdsp_main_volume();
     // Only bridge when CamillaDSP is in moOde's output chain.
-    $bridge = ($c['camilladsp'] ?? 'off') !== 'off' && $cdsp !== null && is_executable(CDSP_VOLUME_UPDATE);
+    $bridge = ($c['camilladsp'] ?? 'off') !== 'off' && $cdsp !== null && is_executable(MOODE_VOL);
     return [
         'bridge' => $bridge,
         'level' => $cdsp === null ? 0 : ($cdsp[1] ? 0 : db_to_level($cdsp[0])),
@@ -470,9 +470,15 @@ if ($cmd === 'volume') {
             echo json_encode(['error' => 'CamillaDSP is not active in moOde']);
             exit;
         }
-        // Directly to CamillaDSP, like the PassAirplayVolume project; moOde's
-        // own volume knob stays unchanged and is restored when Apple Music closes.
-        exec('sudo -n ' . CDSP_VOLUME_UPDATE . ' -l ' . (int)$level . ' 2>&1', $out, $rc);
+        // Through moOde's own volume, the same way the Siri Remote and moOde's
+        // knob go (vol.sh → MPD → mpd2cdspvolume → CamillaDSP). Then there is
+        // one volume: a remote press steps on from what the screen set.
+        exec('sudo -n ' . MOODE_VOL . ' ' . (int)$level . ' 2>&1', $out, $rc);
+        // CamillaDSP follows a moment later; report the level just set.
+        $vs = volume_state();
+        if ($rc === 0 && !$vs['muted']) { $vs['level'] = (int)$level; }
+        echo json_encode($vs);
+        exit;
     }
     echo json_encode(volume_state());
     exit;
