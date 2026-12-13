@@ -86,7 +86,7 @@
     var POLL_MS = 2000;
     var AM_FLAG = 'amactive';
     var AM_META = 'applemusicmeta';     // name moOde uses for our metadata
-    var amOn = false;                   // Apple Music has a song to show
+    var amOn = false;                   // Apple Music is open
     var amPlaying = false;
     var amMeta = '';                    // metadata JSON, as moOde reads it
     var hooked = false;
@@ -94,6 +94,7 @@
     function canRender() {
         return !!window.jQuery && typeof renderInpsrc === 'function' &&
             typeof inpSrcMsgHTML === 'function' && typeof refreshInpsrcMeta === 'function' &&
+            typeof clearInpsrcMeta === 'function' &&
             typeof updateInpsrcMeta === 'function' && typeof INPSRC_FLAGS !== 'undefined' &&
             typeof INPSRC_META !== 'undefined' && typeof GLOBAL === 'object' && !!GLOBAL.inpsrc;
     }
@@ -285,12 +286,16 @@
     function render(st) {
         if (!canRender()) { return; }
         hookRendererScreen();
-        var item = st && st.app !== 'stopped' ? st.item : null;
-        amOn = !!item;
+        // The screen is up as long as Apple Music runs: "Apple Music Active"
+        // and the buttons at once, cover and titles once a song is loaded.
+        amOn = !!(st && st.app && st.app !== 'stopped');
+        var item = amOn ? st.item : null;
         amPlaying = !!(item && st.playing);
-        if (item) {
+        if (amOn) {
             lastState = st;
             if (st.volume && Date.now() > volUntil) { vol = st.volume; }
+        }
+        if (item) {
             // moOde escapes these itself.
             amMeta = JSON.stringify({
                 title: item.title || '',
@@ -312,7 +317,13 @@
         // active any more) hides the screen.
         renderInpsrc();
         if (GLOBAL.inpsrc.flag !== AM_FLAG) { return; }
-        updateInpsrcMeta('get_' + AM_META, amMeta);   // redraws only what changed
+        if (amMeta) {
+            updateInpsrcMeta('get_' + AM_META, amMeta);   // redraws only what changed
+        } else if (GLOBAL.inpsrc.meta !== '') {
+            // The queue ran out: back to "Apple Music Active" without a cover.
+            clearInpsrcMeta();
+            renderInpsrc();
+        }
         $('#renderer-format-badge, #renderer-sformat').each(function () {
             if (!this.querySelector('.fa-apple')) {
                 this.insertAdjacentHTML('afterbegin', '<i class="fa-brands fa-apple"></i> ');

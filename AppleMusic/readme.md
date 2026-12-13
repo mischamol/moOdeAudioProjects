@@ -114,11 +114,13 @@ starts the search or submits the sign-in form; ⌄ hides the keyboard.
 ### Apple Music in moOde
 
 While Apple Music runs, moOde on phones and computers shows it on moOde's
-renderer screen, the same screen moOde uses for AirPlay and Spotify Connect:
-cover, artist, title, album, an *Apple Music · AAC 256 kbps* badge and the
-output format. The bitrate in the badge is the one Apple Music's player
-(MusicKit) actually uses; *Preview* means Apple Music is not signed in and
-only plays 30-second previews. The Pi's own display does not show this
+renderer screen, the same screen moOde uses for AirPlay and Spotify Connect.
+Right after opening it shows *Apple Music Active* and the buttons; once a
+song is loaded it adds the cover, artist, title, album, an
+*Apple Music · AAC 256 kbps* badge and the output format. The bitrate in
+the badge is the one Apple Music's player (MusicKit) actually uses;
+*Preview* means Apple Music is not signed in and only plays 30-second
+previews. The Pi's own display does not show this
 screen: there Apple Music's own player is the player, and **‹ moOde** leads
 to the normal moOde interface. Buttons of the renderer screen:
 
