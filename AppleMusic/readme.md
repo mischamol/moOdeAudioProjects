@@ -24,8 +24,10 @@ the local display starts; the separate profile keeps you signed in.
 
 ## Requirements
 
-- moOde with the local display enabled (tested on moOde 10.3.7, Pi 4 2 GB,
-  Touch Display 2 at 720 × 1280)
+- moOde 10.3.8 or later with the local display enabled (tested on moOde
+  10.3.8, Pi 4 2 GB, Touch Display 2 at 720 × 1280). The renderer screen on
+  phones and computers needs 10.3.8: older moOde versions draw that screen
+  differently.
 - an Apple Music subscription
 - Widevine (`libwidevinecdm0` from the Raspberry Pi repository) and `xdotool`;
   the installer installs them when missing

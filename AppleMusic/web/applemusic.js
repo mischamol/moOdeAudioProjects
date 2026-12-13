@@ -77,19 +77,57 @@
     // the output format, plus play/pause/next/previous and "close" buttons. Phones and computers only: the Pi's own
     // display has Apple Music's player itself, and "‹ moOde" there returns to
     // the normal moOde interface.
+    //
+    // moOde (10.3.8 and later) picks what its renderer screen shows from a
+    // list of "active" flags (INPSRC_FLAGS: AirPlay, Spotify, Bluetooth, ...)
+    // and draws it itself. Apple Music joins that list as one more flag,
+    // "amactive", at the end: a real renderer that becomes active takes the
+    // screen over, and Apple Music comes back when it stops.
     var POLL_MS = 2000;
-    var OTHER_RENDERERS = ['btactive', 'aplactive', 'spotactive', 'qbzactive', 'slactive', 'paactive', 'rbactive', 'inpactive'];
-    var shown = false;
-    var lastMeta = '';
+    var AM_FLAG = 'amactive';
+    var AM_META = 'applemusicmeta';     // name moOde uses for our metadata
+    var amOn = false;                   // Apple Music has a song to show
+    var amPlaying = false;
+    var amMeta = '';                    // metadata JSON, as moOde reads it
+    var hooked = false;
 
     function canRender() {
-        return window.jQuery && typeof inpSrcIndicator === 'function' && typeof updateInpsrcMeta === 'function';
+        return !!window.jQuery && typeof renderInpsrc === 'function' &&
+            typeof inpSrcMsgHTML === 'function' && typeof refreshInpsrcMeta === 'function' &&
+            typeof updateInpsrcMeta === 'function' && typeof INPSRC_FLAGS !== 'undefined' &&
+            typeof INPSRC_META !== 'undefined' && typeof GLOBAL === 'object' && !!GLOBAL.inpsrc;
     }
 
-    function otherRendererActive() {
-        try {
-            return OTHER_RENDERERS.some(function (k) { return SESSION.json[k] === '1'; });
-        } catch (e) { return false; }
+    function hookRendererScreen() {
+        if (hooked) { return; }
+        hooked = true;
+        if (INPSRC_FLAGS.indexOf(AM_FLAG) === -1) { INPSRC_FLAGS.push(AM_FLAG); }
+        INPSRC_META[AM_FLAG] = AM_META;
+
+        // moOde reloads its flags from the server, which knows nothing of
+        // Apple Music: set ours again each time moOde redraws the screen.
+        var renderInpsrc0 = window.renderInpsrc;
+        window.renderInpsrc = function () {
+            if (window.SESSION && SESSION.json) { SESSION.json[AM_FLAG] = amOn ? '1' : '0'; }
+            return renderInpsrc0.apply(this, arguments);
+        };
+        // The buttons under "Apple Music Active".
+        var inpSrcMsgHTML0 = window.inpSrcMsgHTML;
+        window.inpSrcMsgHTML = function (flag) {
+            return flag === AM_FLAG ? controlsHtml(amPlaying) : inpSrcMsgHTML0.apply(this, arguments);
+        };
+        // moOde fetches metadata from its back end; ours comes from the poll.
+        var refreshInpsrcMeta0 = window.refreshInpsrcMeta;
+        window.refreshInpsrcMeta = function () {
+            if (GLOBAL.inpsrc.flag !== AM_FLAG) { return refreshInpsrcMeta0.apply(this, arguments); }
+            if (amMeta) { updateInpsrcMeta('get_' + AM_META, amMeta); }
+        };
+        // ... so its "refresh metadata" button has nothing to do here.
+        var inpSrcMetaRefreshBtn0 = window.inpSrcMetaRefreshBtn;
+        window.inpSrcMetaRefreshBtn = function () {
+            if (GLOBAL.inpsrc.flag !== AM_FLAG) { return inpSrcMetaRefreshBtn0.apply(this, arguments); }
+            $('#renderer-refresh-btn, #inpsrc-metadata-refresh').html('');
+        };
     }
 
     function button(action, icon, label) {
@@ -244,50 +282,42 @@
             .forEach(function (name) { if (rows[name]) { rows[name].addClass('off'); } });
     }
 
-    function hideRenderer() {
-        if (!shown) { return; }
-        shown = false;
-        lastMeta = '';
-        // Leave the screen alone if a real renderer took it over meanwhile.
-        if (!otherRendererActive()) { inpSrcIndicator('amactive0', ''); }
-    }
-
     function render(st) {
         if (!canRender()) { return; }
+        hookRendererScreen();
         var item = st && st.app !== 'stopped' ? st.item : null;
-        if (!item || otherRendererActive()) { hideRenderer(); return; }
-        lastState = st;
-        if (st.volume && Date.now() > volUntil) { vol = st.volume; }
+        amOn = !!item;
+        amPlaying = !!(item && st.playing);
+        if (item) {
+            lastState = st;
+            if (st.volume && Date.now() > volUntil) { vol = st.volume; }
+            // moOde escapes these itself.
+            amMeta = JSON.stringify({
+                title: item.title || '',
+                artist: item.artist || '',
+                album: item.album || '',
+                cover_url: item.artwork || (typeof DEFAULT_ALBUM_COVER === 'string' ? DEFAULT_ALBUM_COVER : ''),
+                // moOde clears its "… Active" text once metadata is shown; the
+                // format badge under the title says which source plays.
+                sformat: 'Apple Music · ' + (st.preview ? 'Preview' : 'AAC ' + (st.bitrate || 256) + ' kbps'),
+                oformat: st.oformat || (st.playing ? '' : 'Not playing'),
+                duration: Math.round(item.duration || 0),
+                playstate: st.playing ? 'Resume' : 'Pause'
+            });
+        } else {
+            amMeta = '';
+        }
 
-        // moOde may have reset its renderer screen (e.g. after an MPD event).
-        var visible = $('#inpsrc-indicator').css('display') === 'block' && $('.applemusic-ctl').length > 0;
-        if (!shown || !visible) {
-            inpSrcIndicator('amactive1', controlsHtml(st.playing));
-            shown = true;
-            lastMeta = '';
-        }
-        // moOde inserts these as HTML.
-        var esc = function (s) { return $('<div>').text(s || '').html(); };
-        var meta = {
-            title: esc(item.title),
-            artist: esc(item.artist),
-            album: esc(item.album),
-            cover_url: item.artwork || (typeof DEFAULT_ALBUM_COVER === 'string' ? DEFAULT_ALBUM_COVER : ''),
-            // moOde clears its "… Active" text once metadata is shown; the
-            // format badge under the title says which source plays.
-            sformat: '<i class="fa-brands fa-apple"></i> Apple Music &middot; ' +
-                (st.preview ? 'Preview' : 'AAC ' + (st.bitrate || 256) + ' kbps'),
-            oformat: st.oformat || (st.playing ? '' : 'Not playing'),
-            duration: Math.round(item.duration || 0),
-            playstate: st.playing ? 'Resume' : 'Pause'
-        };
-        var key = JSON.stringify(meta);
-        if (key !== lastMeta) {
-            lastMeta = key;
-            updateInpsrcMeta('get_applemusicmeta', key);
-            // moOde's "refresh metadata" button has nothing to refresh here.
-            $('#inpsrc-metadata-refresh').html('');
-        }
+        // moOde shows Apple Music, another renderer, or (when nothing is
+        // active any more) hides the screen.
+        renderInpsrc();
+        if (GLOBAL.inpsrc.flag !== AM_FLAG) { return; }
+        updateInpsrcMeta('get_' + AM_META, amMeta);   // redraws only what changed
+        $('#renderer-format-badge, #renderer-sformat').each(function () {
+            if (!this.querySelector('.fa-apple')) {
+                this.insertAdjacentHTML('afterbegin', '<i class="fa-brands fa-apple"></i> ');
+            }
+        });
         var toggle = document.querySelector('.applemusic-ctl[data-applemusic="toggle"] i');
         if (toggle) {
             toggle.className = 'fa-solid fa-sharp ' + (st.playing ? 'fa-pause' : 'fa-play');
